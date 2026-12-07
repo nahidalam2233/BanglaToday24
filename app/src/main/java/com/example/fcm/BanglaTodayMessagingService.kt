@@ -7,6 +7,7 @@ import com.google.firebase.messaging.RemoteMessage
 
 class BanglaTodayMessagingService : FirebaseMessagingService() {
 
+    @Suppress("DEPRECATION")
     override fun onNewToken(token: String) {
         super.onNewToken(token)
         Log.d(TAG, "New FCM Token received: $token")

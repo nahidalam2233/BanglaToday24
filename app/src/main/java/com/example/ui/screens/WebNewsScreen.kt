@@ -6,9 +6,13 @@ import android.net.Uri
 import android.webkit.WebView
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,9 +39,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -46,22 +51,29 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.data.model.NewsCategories
 import com.example.data.preferences.AppPreferences
+import com.example.sync.CategorySyncManager
 import com.example.ui.components.CategoryBar
 import com.example.ui.components.NewsTopAppBar
 import com.example.ui.components.NewsWebView
 import com.example.ui.components.OfflineErrorView
 import com.example.util.rememberNetworkStatus
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 @Composable
 fun WebNewsScreen(
-    initialUrl: String = NewsCategories.BASE_URL,
+    navigationUrl: String = NewsCategories.BASE_URL,
+    navigationToken: Long = 0L,
+    clearCacheToken: Long = 0L,
+    isActiveTab: Boolean = true,
     onNavigateToBookmarks: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -70,23 +82,65 @@ fun WebNewsScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val preferences = remember { AppPreferences.getInstance(context) }
 
-    // Real-time network connectivity listener
     val isOnline by rememberNetworkStatus()
     var wasOffline by remember { mutableStateOf(false) }
     var showRestoredBanner by remember { mutableStateOf(false) }
 
-    var currentUrl by remember { mutableStateOf(initialUrl) }
+    var currentUrl by remember { mutableStateOf(navigationUrl) }
     var pageTitle by remember { mutableStateOf("দৈনিক বাংলা জনপদ") }
     var progress by remember { mutableIntStateOf(0) }
     var isLoading by remember { mutableStateOf(true) }
     var hasError by remember { mutableStateOf(false) }
     var errorMsg by remember { mutableStateOf("") }
+    var canGoBack by remember { mutableStateOf(false) }
+    var scrollY by remember { mutableIntStateOf(0) }
     var webViewInstance by remember { mutableStateOf<WebView?>(null) }
+    var handledNavToken by remember { mutableLongStateOf(navigationToken) }
+    var handledClearCacheToken by remember { mutableLongStateOf(clearCacheToken) }
 
-    val bookmarks by preferences.bookmarks.collectAsState()
-    val isBookmarked = bookmarks.any { it.url == currentUrl }
+    val showScrollToTop by remember { derivedStateOf { scrollY > 450 } }
 
-    // React to network state changes: show snackbars and auto-retry on reconnection
+    val categories by CategorySyncManager.categories.collectAsStateWithLifecycle()
+    val bookmarks by preferences.bookmarks.collectAsStateWithLifecycle()
+    val isBookmarked = remember(bookmarks, currentUrl) {
+        bookmarks.any { NewsCategories.matchesUrl(it.url, currentUrl) }
+    }
+
+    // Periodic real-time category sync while app is open (every 5 minutes)
+    LaunchedEffect(Unit) {
+        CategorySyncManager.syncCategories(context, force = false)
+        while (isActive) {
+            delay(5 * 60 * 1000L)
+            if (isOnline) {
+                CategorySyncManager.syncCategories(context, force = false)
+            }
+        }
+    }
+
+    // Handle external navigation requests (bookmarks, notifications, deep links, Blogger Sign in)
+    LaunchedEffect(navigationToken, webViewInstance) {
+        val wv = webViewInstance ?: return@LaunchedEffect
+        if (navigationToken != handledNavToken && navigationUrl.isNotBlank()) {
+            handledNavToken = navigationToken
+            hasError = false
+            errorMsg = ""
+            currentUrl = navigationUrl
+            isLoading = true
+            progress = 18
+            wv.loadUrl(navigationUrl)
+        }
+    }
+
+    // Clear WebView HTTP cache when requested from Settings
+    LaunchedEffect(clearCacheToken, webViewInstance) {
+        val wv = webViewInstance ?: return@LaunchedEffect
+        if (clearCacheToken != handledClearCacheToken) {
+            handledClearCacheToken = clearCacheToken
+            wv.clearCache(true)
+        }
+    }
+
+    // React to network state changes: show banners and auto-retry/re-sync on reconnection
     LaunchedEffect(isOnline) {
         if (!isOnline) {
             wasOffline = true
@@ -98,12 +152,14 @@ fun WebNewsScreen(
                 duration = SnackbarDuration.Short
             )
         } else {
-            hasError = false
-            errorMsg = ""
             if (wasOffline) {
                 wasOffline = false
+                hasError = false
+                errorMsg = ""
                 showRestoredBanner = true
 
+                // Re-sync live website categories & reload page on reconnect
+                CategorySyncManager.syncCategories(context, force = true)
                 webViewInstance?.let { wv ->
                     if (wv.url.isNullOrBlank()) {
                         wv.loadUrl(currentUrl)
@@ -124,9 +180,15 @@ fun WebNewsScreen(
         }
     }
 
-    // Intercept back button to navigate back through web history if available
-    BackHandler(enabled = webViewInstance?.canGoBack() == true) {
-        webViewInstance?.goBack()
+    // Reliable observable BackHandler ONLY when the News tab is active
+    BackHandler(enabled = isActiveTab && canGoBack) {
+        webViewInstance?.let { wv ->
+            if (wv.canGoBack()) {
+                wv.goBack()
+            } else {
+                canGoBack = false
+            }
+        }
     }
 
     Scaffold(
@@ -142,6 +204,7 @@ fun WebNewsScreen(
                         if (isBookmarked) {
                             preferences.removeBookmark(currentUrl)
                             scope.launch {
+                                snackbarHostState.currentSnackbarData?.dismiss()
                                 snackbarHostState.showSnackbar("সংবাদ সংরক্ষণ থেকে সরানো হয়েছে")
                             }
                         } else {
@@ -150,6 +213,7 @@ fun WebNewsScreen(
                                 url = currentUrl
                             )
                             scope.launch {
+                                snackbarHostState.currentSnackbarData?.dismiss()
                                 snackbarHostState.showSnackbar("সংবাদ সফলভাবে সংরক্ষিত হয়েছে!")
                             }
                         }
@@ -159,12 +223,15 @@ fun WebNewsScreen(
                     },
                     onRefresh = {
                         hasError = false
+                        errorMsg = ""
                         isLoading = true
                         progress = 20
-                        if (webViewInstance?.url.isNullOrBlank()) {
-                            webViewInstance?.loadUrl(currentUrl)
+                        CategorySyncManager.syncCategories(context, force = true)
+                        val wv = webViewInstance
+                        if (wv?.url.isNullOrBlank()) {
+                            wv?.loadUrl(currentUrl)
                         } else {
-                            webViewInstance?.reload()
+                            wv?.reload()
                         }
                     },
                     onOpenExternal = {
@@ -173,16 +240,16 @@ fun WebNewsScreen(
                 )
 
                 CategoryBar(
+                    categories = categories,
                     selectedCategoryUrl = currentUrl,
                     onCategorySelected = { category ->
                         hasError = false
-                        val sameCategory = NewsCategories.matchesUrl(currentUrl, category.url)
+                        errorMsg = ""
                         currentUrl = category.url
                         isLoading = true
-                        progress = 25
-                        if (sameCategory) {
-                            webViewInstance?.loadUrl(category.url)
-                        }
+                        progress = 20
+                        scrollY = 0
+                        webViewInstance?.loadUrl(category.url)
                     },
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -196,11 +263,10 @@ fun WebNewsScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            // Animated Network Status Banner: Offline warning
             AnimatedVisibility(
                 visible = !isOnline,
-                enter = expandVertically() + fadeIn(),
-                exit = shrinkVertically() + fadeOut()
+                enter = expandVertically(tween(180)) + fadeIn(tween(180)),
+                exit = shrinkVertically(tween(160)) + fadeOut(tween(160))
             ) {
                 Surface(
                     color = MaterialTheme.colorScheme.error,
@@ -229,11 +295,10 @@ fun WebNewsScreen(
                 }
             }
 
-            // Animated Network Status Banner: Restored confirmation
             AnimatedVisibility(
                 visible = showRestoredBanner,
-                enter = expandVertically() + fadeIn(),
-                exit = shrinkVertically() + fadeOut()
+                enter = expandVertically(tween(180)) + fadeIn(tween(180)),
+                exit = shrinkVertically(tween(160)) + fadeOut(tween(160))
             ) {
                 Surface(
                     color = Color(0xFF00796B),
@@ -264,7 +329,7 @@ fun WebNewsScreen(
 
             Box(modifier = Modifier.fillMaxSize()) {
                 NewsWebView(
-                    url = currentUrl,
+                    initialUrl = navigationUrl,
                     onWebViewCreated = { wv ->
                         webViewInstance = wv
                     },
@@ -280,52 +345,77 @@ fun WebNewsScreen(
                     onUrlChanged = { newUrl ->
                         currentUrl = newUrl
                     },
+                    onCanGoBackChanged = { back ->
+                        canGoBack = back
+                    },
+                    onScrollYChanged = { y ->
+                        scrollY = y
+                    },
                     onError = { err, msg ->
                         hasError = err
                         errorMsg = msg
                     }
                 )
 
-                // Show friendly OfflineErrorView overlay whenever main-frame loading fails
                 if (hasError) {
-                    OfflineErrorView(
-                        errorMsg = errorMsg,
-                        onRetry = {
-                            if (isOnline) {
-                                hasError = false
-                                isLoading = true
-                                webViewInstance?.reload()
-                            } else {
-                                scope.launch {
-                                    snackbarHostState.showSnackbar("দয়া করে ইন্টারনেট সংযোগ চালু করুন")
-                                }
-                            }
-                        },
-                        onOpenBookmarks = onNavigateToBookmarks,
+                    Surface(
+                        color = MaterialTheme.colorScheme.surface,
                         modifier = Modifier.fillMaxSize()
-                    )
+                    ) {
+                        OfflineErrorView(
+                            errorMsg = errorMsg,
+                            onRetry = {
+                                if (isOnline) {
+                                    hasError = false
+                                    errorMsg = ""
+                                    isLoading = true
+                                    CategorySyncManager.syncCategories(context, force = true)
+                                    val wv = webViewInstance
+                                    if (wv?.url.isNullOrBlank()) {
+                                        wv?.loadUrl(currentUrl)
+                                    } else {
+                                        wv?.reload()
+                                    }
+                                } else {
+                                    scope.launch {
+                                        snackbarHostState.showSnackbar("দয়া করে ইন্টারনেট সংযোগ চালু করুন")
+                                    }
+                                }
+                            },
+                            onOpenBookmarks = onNavigateToBookmarks,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
                 }
 
-                // Dynamic Floating Scroll-to-Top button (smooth scroll for 90-120Hz)
-                FloatingActionButton(
-                    onClick = {
-                        webViewInstance?.evaluateJavascript(
-                            "window.scrollTo({ top: 0, behavior: 'smooth' });",
-                            null
-                        )
-                    },
+                // Dynamic Floating Scroll-to-Top button — appears smoothly only after scrolling down
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = showScrollToTop && !hasError,
+                    enter = fadeIn(tween(160, easing = FastOutSlowInEasing)) + scaleIn(tween(160), initialScale = 0.85f),
+                    exit = fadeOut(tween(140)) + scaleOut(tween(140), targetScale = 0.85f),
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .padding(end = 12.dp, bottom = 12.dp)
-                        .size(44.dp),
-                    containerColor = colorResource(R.color.news_primary).copy(alpha = 0.88f),
-                    contentColor = Color.White
+                        .padding(end = 14.dp, bottom = 14.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.KeyboardArrowUp,
-                        contentDescription = "শীর্ষে যান",
-                        modifier = Modifier.size(22.dp)
-                    )
+                    FloatingActionButton(
+                        onClick = {
+                            webViewInstance?.evaluateJavascript(
+                                "window.scrollTo({ top: 0, behavior: 'smooth' });",
+                                null
+                            )
+                        },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("scroll_to_top_fab"),
+                        containerColor = colorResource(R.color.news_primary).copy(alpha = 0.92f),
+                        contentColor = Color.White
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.KeyboardArrowUp,
+                            contentDescription = "শীর্ষে যান",
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
                 }
             }
         }
@@ -340,7 +430,7 @@ private fun shareArticle(context: Context, title: String, url: String) {
             putExtra(Intent.EXTRA_TEXT, "$title\n\nবিস্তারিত পড়ুন দৈনিক বাংলা জনপদ-এ:\n$url")
         }
         context.startActivity(Intent.createChooser(shareIntent, "সংবাদ শেয়ার করুন"))
-    } catch (e: Exception) {
+    } catch (_: Exception) {
         // Fallback
     }
 }
@@ -349,7 +439,7 @@ private fun openInBrowser(context: Context, url: String) {
     try {
         val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
         context.startActivity(intent)
-    } catch (e: Exception) {
+    } catch (_: Exception) {
         // Fallback
     }
 }

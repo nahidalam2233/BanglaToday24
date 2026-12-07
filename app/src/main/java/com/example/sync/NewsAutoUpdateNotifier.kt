@@ -45,7 +45,7 @@ object NewsAutoUpdateNotifier {
             try {
                 val request = Request.Builder()
                     .url(BLOGGER_FEED_API)
-                    .header("User-Agent", "BanglaJanapad-Android-App/1.0.5")
+                    .header("User-Agent", "BanglaJanapad-Android-App/1.0.6")
                     .build()
 
                 client.newCall(request).execute().use { response ->

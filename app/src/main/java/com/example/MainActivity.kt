@@ -16,6 +16,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -52,8 +53,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -69,9 +70,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.NewsCategories
 import com.example.data.preferences.AppPreferences
 import com.example.fcm.NotificationHelper
+import com.example.sync.CategorySyncManager
 import com.example.sync.NewsAutoUpdateNotifier
 import com.example.ui.components.OpeningSplashScreen
 import com.example.ui.screens.BookmarksScreen
@@ -96,13 +99,15 @@ enum class MainNavTab(
 class MainActivity : ComponentActivity() {
 
     private val targetUrlState = mutableStateOf(NewsCategories.BASE_URL)
+    private val navTokenState = mutableLongStateOf(0L)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableHighRefreshRate()
         enableEdgeToEdge()
 
-        // 1. Setup notification channel
+        // 1. Setup real-time category sync & notification channel immediately
+        CategorySyncManager.syncCategories(this, force = true)
         NotificationHelper.createNotificationChannel(this)
 
         // 2. Sync FCM token and subscribe to news topics
@@ -111,31 +116,35 @@ class MainActivity : ComponentActivity() {
         NotificationHelper.subscribeTopic("breaking")
         NotificationHelper.subscribeTopic("news")
 
-        // 3. Automated news check: check for newly published website articles & schedule background worker
+        // 3. Automated news check & periodic schedule
         NewsAutoUpdateNotifier.checkForNewPosts(this)
         NewsAutoUpdateNotifier.schedulePeriodicCheck(this)
 
         // 4. Process launch Intent (from notification or deep link)
-        extractUrlFromIntent(intent)
+        extractUrlFromIntent(intent, bumpToken = false)
 
         setContent {
             MyApplicationTheme {
                 var showOpeningSplash by remember { mutableStateOf(true) }
 
                 LaunchedEffect(Unit) {
-                    delay(1350)
+                    delay(1150)
                     showOpeningSplash = false
                 }
 
                 Box(modifier = Modifier.fillMaxSize()) {
                     MainAppScreen(
                         targetUrl = targetUrlState.value,
-                        onUrlHandled = { targetUrlState.value = it }
+                        navigationToken = navTokenState.longValue,
+                        onNavigateUrl = { url ->
+                            targetUrlState.value = url
+                            navTokenState.longValue += 1L
+                        }
                     )
 
                     AnimatedVisibility(
                         visible = showOpeningSplash,
-                        exit = fadeOut(animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing))
+                        exit = fadeOut(animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing))
                     ) {
                         OpeningSplashScreen(
                             onSkip = { showOpeningSplash = false }
@@ -144,6 +153,17 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        enableHighRefreshRate()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        enableHighRefreshRate()
+        CategorySyncManager.syncCategories(this, force = false)
     }
 
     private fun enableHighRefreshRate() {
@@ -163,11 +183,20 @@ class MainActivity : ComponentActivity() {
                 }
                 .maxByOrNull { it.refreshRate }
                 ?: currentDisplay.supportedModes.maxByOrNull { it.refreshRate }
+                ?: return
 
-            if (bestMode != null && bestMode.refreshRate > activeMode.refreshRate) {
-                window.attributes = window.attributes.apply {
-                    preferredDisplayModeId = bestMode.modeId
-                }
+            val attrs = window.attributes
+            var changed = false
+            if (bestMode.refreshRate > activeMode.refreshRate && attrs.preferredDisplayModeId != bestMode.modeId) {
+                attrs.preferredDisplayModeId = bestMode.modeId
+                changed = true
+            }
+            if (attrs.preferredRefreshRate != bestMode.refreshRate) {
+                attrs.preferredRefreshRate = bestMode.refreshRate
+                changed = true
+            }
+            if (changed) {
+                window.attributes = attrs
             }
         } catch (_: Exception) {
             // Keep default display refresh rate if device restricts mode switching
@@ -177,15 +206,18 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        extractUrlFromIntent(intent)
+        extractUrlFromIntent(intent, bumpToken = true)
     }
 
-    private fun extractUrlFromIntent(intent: Intent?) {
+    private fun extractUrlFromIntent(intent: Intent?, bumpToken: Boolean) {
         val extraUrl = intent?.getStringExtra(EXTRA_URL)
         val dataUri = intent?.data?.toString()
         val url = extraUrl ?: dataUri
         if (!url.isNullOrBlank()) {
             targetUrlState.value = url
+            if (bumpToken) {
+                navTokenState.longValue += 1L
+            }
         }
     }
 
@@ -197,16 +229,17 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun MainAppScreen(
     targetUrl: String,
-    onUrlHandled: (String) -> Unit
+    navigationToken: Long,
+    onNavigateUrl: (String) -> Unit
 ) {
     val context = LocalContext.current
     val preferences = remember { AppPreferences.getInstance(context) }
     var currentTab by remember { mutableStateOf(MainNavTab.NEWS) }
+    var clearCacheToken by remember { mutableLongStateOf(0L) }
 
-    val bookmarks by preferences.bookmarks.collectAsState()
-    val notifications by preferences.notifications.collectAsState()
+    val bookmarks by preferences.bookmarks.collectAsStateWithLifecycle()
+    val notifications by preferences.notifications.collectAsStateWithLifecycle()
 
-    // Request notification permission on Android 13+
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { isGranted ->
@@ -228,14 +261,14 @@ fun MainAppScreen(
         }
     }
 
-    // Switch to news tab if an external URL or notification was passed
-    LaunchedEffect(targetUrl) {
-        if (targetUrl != NewsCategories.BASE_URL) {
+    // Automatically switch to News tab whenever a new link/notification is opened
+    LaunchedEffect(navigationToken) {
+        if (navigationToken > 0L) {
             currentTab = MainNavTab.NEWS
         }
     }
 
-    // Navigate back to NEWS tab if currently on a sub-tab
+    // Navigate back to NEWS tab if currently on a secondary tab
     BackHandler(enabled = currentTab != MainNavTab.NEWS) {
         currentTab = MainNavTab.NEWS
     }
@@ -258,40 +291,58 @@ fun MainAppScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            when (currentTab) {
-                MainNavTab.NEWS -> {
-                    WebNewsScreen(
-                        initialUrl = targetUrl,
-                        onNavigateToBookmarks = { currentTab = MainNavTab.BOOKMARKS }
-                    )
-                }
-                MainNavTab.BOOKMARKS -> {
-                    BookmarksScreen(
-                        onArticleClick = { url ->
-                            onUrlHandled(url)
-                            currentTab = MainNavTab.NEWS
-                        },
-                        onNavigateHome = {
-                            onUrlHandled(NewsCategories.BASE_URL)
-                            currentTab = MainNavTab.NEWS
+            // Keep WebNewsScreen mounted across tab switches for instant 120Hz switching & preserved scroll/backstack
+            WebNewsScreen(
+                navigationUrl = targetUrl,
+                navigationToken = navigationToken,
+                clearCacheToken = clearCacheToken,
+                isActiveTab = currentTab == MainNavTab.NEWS,
+                onNavigateToBookmarks = { currentTab = MainNavTab.BOOKMARKS }
+            )
+
+            AnimatedVisibility(
+                visible = currentTab != MainNavTab.NEWS,
+                enter = fadeIn(tween(140, easing = FastOutSlowInEasing)),
+                exit = fadeOut(tween(120, easing = FastOutSlowInEasing))
+            ) {
+                Surface(
+                    color = MaterialTheme.colorScheme.background,
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    when (currentTab) {
+                        MainNavTab.BOOKMARKS -> {
+                            BookmarksScreen(
+                                onArticleClick = { url ->
+                                    onNavigateUrl(url)
+                                    currentTab = MainNavTab.NEWS
+                                },
+                                onNavigateHome = {
+                                    onNavigateUrl(NewsCategories.BASE_URL)
+                                    currentTab = MainNavTab.NEWS
+                                }
+                            )
                         }
-                    )
-                }
-                MainNavTab.NOTIFICATIONS -> {
-                    NotificationCenterScreen(
-                        onOpenArticleUrl = { url ->
-                            onUrlHandled(url)
-                            currentTab = MainNavTab.NEWS
+                        MainNavTab.NOTIFICATIONS -> {
+                            NotificationCenterScreen(
+                                onOpenArticleUrl = { url ->
+                                    onNavigateUrl(url)
+                                    currentTab = MainNavTab.NEWS
+                                }
+                            )
                         }
-                    )
-                }
-                MainNavTab.SETTINGS -> {
-                    SettingsScreen(
-                        onOpenUrl = { url ->
-                            onUrlHandled(url)
-                            currentTab = MainNavTab.NEWS
+                        MainNavTab.SETTINGS -> {
+                            SettingsScreen(
+                                onOpenUrl = { url ->
+                                    onNavigateUrl(url)
+                                    currentTab = MainNavTab.NEWS
+                                },
+                                onClearWebCache = {
+                                    clearCacheToken += 1L
+                                }
+                            )
                         }
-                    )
+                        MainNavTab.NEWS -> Unit
+                    }
                 }
             }
         }
@@ -314,7 +365,6 @@ fun SlimBottomBar(
         modifier = modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            // Ultra-slim hairline top border (0.5dp) replacing the heavy dark ticker shadow
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -326,8 +376,8 @@ fun SlimBottomBar(
                 modifier = Modifier
                     .fillMaxWidth()
                     .windowInsetsPadding(WindowInsets.navigationBars)
-                    .height(43.dp)
-                    .padding(horizontal = 4.dp, vertical = 1.dp),
+                    .height(48.dp)
+                    .padding(horizontal = 4.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceAround
             ) {
@@ -348,7 +398,7 @@ fun SlimBottomBar(
                             ) {
                                 onTabSelected(tab)
                             }
-                            .padding(vertical = 1.dp)
+                            .padding(vertical = 2.dp)
                             .testTag(tab.testTag)
                     ) {
                         BadgedBox(
@@ -380,7 +430,7 @@ fun SlimBottomBar(
                                 imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
                                 contentDescription = tab.labelBn,
                                 tint = tint,
-                                modifier = Modifier.size(19.dp)
+                                modifier = Modifier.size(20.dp)
                             )
                         }
 

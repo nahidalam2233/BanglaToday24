@@ -1,6 +1,9 @@
 package com.example.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Image
@@ -222,14 +225,19 @@ fun NewsTopAppBar(
                 }
             }
 
-            // Slim 2.5dp Progress Bar when loading
+            // Slim 2.5dp smoothly animated Progress Bar when loading
+            val animatedProgress by animateFloatAsState(
+                targetValue = (progress.coerceIn(0, 100)) / 100f,
+                animationSpec = tween(durationMillis = 140, easing = FastOutSlowInEasing),
+                label = "page_load_progress"
+            )
             AnimatedVisibility(
                 visible = isLoading && progress in 1..99,
-                enter = fadeIn(),
-                exit = fadeOut()
+                enter = fadeIn(tween(120)),
+                exit = fadeOut(tween(180))
             ) {
                 LinearProgressIndicator(
-                    progress = { progress / 100f },
+                    progress = { animatedProgress },
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(2.5.dp),

@@ -36,11 +36,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -130,8 +129,11 @@ fun OpeningSplashScreen(
                 .fillMaxWidth()
                 .align(Alignment.Center)
                 .padding(horizontal = 24.dp)
-                .alpha(contentAlpha.value)
-                .scale(logoScale.value),
+                .graphicsLayer {
+                    alpha = contentAlpha.value
+                    scaleX = logoScale.value
+                    scaleY = logoScale.value
+                },
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
@@ -197,7 +199,7 @@ fun OpeningSplashScreen(
                 .fillMaxWidth()
                 .align(Alignment.BottomCenter)
                 .padding(horizontal = 36.dp, vertical = 32.dp)
-                .alpha(contentAlpha.value),
+                .graphicsLayer { alpha = contentAlpha.value },
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             LinearProgressIndicator(

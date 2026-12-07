@@ -45,30 +45,29 @@ import androidx.compose.ui.unit.sp
 import com.example.data.model.NewsCategories
 import com.example.data.model.NewsCategory
 
+private val ChipShape = RoundedCornerShape(14.dp)
+private val ActiveBulletColor = Color(0xFFFFD54F)
+private val ActiveBorderColor = Color(0xFFFFD54F).copy(alpha = 0.75f)
+private val ActiveChipGradient = Brush.horizontalGradient(
+    colors = listOf(Color(0xFFE53935), Color(0xFFC62828))
+)
+
 @Composable
 fun CategoryBar(
+    categories: List<NewsCategory>,
     selectedCategoryUrl: String,
     onCategorySelected: (NewsCategory) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val listState = rememberLazyListState()
 
-    val activeGradient = remember {
-        Brush.horizontalGradient(
-            colors = listOf(
-                Color(0xFFE53935),
-                Color(0xFFC62828)
-            )
-        )
-    }
-
-    val selectedIndex = remember(selectedCategoryUrl) {
-        NewsCategories.list.indexOfFirst { NewsCategories.matchesUrl(it.url, selectedCategoryUrl) }
+    val selectedIndex = remember(categories, selectedCategoryUrl) {
+        categories.indexOfFirst { NewsCategories.matchesUrl(it.url, selectedCategoryUrl) }
     }
 
     LaunchedEffect(selectedIndex) {
-        if (selectedIndex >= 0) {
-            listState.animateScrollToItem(index = selectedIndex, scrollOffset = -60)
+        if (selectedIndex >= 0 && selectedIndex < categories.size) {
+            listState.animateScrollToItem(index = selectedIndex, scrollOffset = -80)
         }
     }
 
@@ -77,7 +76,6 @@ fun CategoryBar(
         shadowElevation = 0.5.dp,
         modifier = modifier.fillMaxWidth()
     ) {
-        // Virtualized LazyRow + GPU graphicsLayer transforms for 90Hz-120Hz smooth scrolling
         LazyRow(
             state = listState,
             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 3.dp),
@@ -85,95 +83,103 @@ fun CategoryBar(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(34.dp)
+                .height(36.dp)
         ) {
             items(
-                items = NewsCategories.list,
-                key = { it.id }
+                items = categories,
+                key = { it.id },
+                contentType = { "category_chip" }
             ) { category ->
-                val isSelected = NewsCategories.matchesUrl(category.url, selectedCategoryUrl)
+                val isSelected = remember(selectedCategoryUrl, category.url) {
+                    NewsCategories.matchesUrl(category.url, selectedCategoryUrl)
+                }
 
-                val chipScale by animateFloatAsState(
-                    targetValue = if (isSelected) 1.03f else 1.0f,
-                    animationSpec = spring(
-                        dampingRatio = Spring.DampingRatioNoBouncy,
-                        stiffness = Spring.StiffnessMediumLow
-                    ),
-                    label = "chip_scale"
+                CategoryChip(
+                    category = category,
+                    isSelected = isSelected,
+                    onClick = { onCategorySelected(category) }
                 )
+            }
+        }
+    }
+}
 
-                val textColor by animateColorAsState(
-                    targetValue = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
-                    animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing),
-                    label = "category_text"
-                )
+@Composable
+private fun CategoryChip(
+    category: NewsCategory,
+    isSelected: Boolean,
+    onClick: () -> Unit
+) {
+    val chipScale by animateFloatAsState(
+        targetValue = if (isSelected) 1.03f else 1.0f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "chip_scale"
+    )
 
-                val chipShape = remember { RoundedCornerShape(14.dp) }
+    val textColor by animateColorAsState(
+        targetValue = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+        animationSpec = tween(durationMillis = 130, easing = FastOutSlowInEasing),
+        label = "category_text"
+    )
 
+    val inactiveBg = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.52f)
+    val inactiveBorder = MaterialTheme.colorScheme.outline.copy(alpha = 0.18f)
+
+    Box(
+        modifier = Modifier
+            .graphicsLayer {
+                scaleX = chipScale
+                scaleY = chipScale
+            }
+            .height(29.dp)
+            .clip(ChipShape)
+            .then(
+                if (isSelected) {
+                    Modifier
+                        .background(ActiveChipGradient)
+                        .border(width = 0.75.dp, color = ActiveBorderColor, shape = ChipShape)
+                } else {
+                    Modifier
+                        .background(inactiveBg)
+                        .border(width = 0.5.dp, color = inactiveBorder, shape = ChipShape)
+                }
+            )
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClick
+            )
+            .padding(horizontal = if (isSelected) 11.dp else 9.5.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            if (isSelected) {
                 Box(
                     modifier = Modifier
-                        .graphicsLayer {
-                            scaleX = chipScale
-                            scaleY = chipScale
-                        }
-                        .height(28.dp)
-                        .clip(chipShape)
-                        .then(
-                            if (isSelected) {
-                                Modifier
-                                    .background(activeGradient)
-                                    .border(
-                                        width = 0.75.dp,
-                                        color = Color(0xFFFFD54F).copy(alpha = 0.75f),
-                                        shape = chipShape
-                                    )
-                            } else {
-                                Modifier
-                                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
-                                    .border(
-                                        width = 0.5.dp,
-                                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.18f),
-                                        shape = chipShape
-                                    )
-                            }
-                        )
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null
-                        ) {
-                            onCategorySelected(category)
-                        }
-                        .padding(horizontal = if (isSelected) 11.dp else 9.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
-                    ) {
-                        if (isSelected) {
-                            Box(
-                                modifier = Modifier
-                                    .size(5.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(0xFFFFD54F))
-                            )
-                            Spacer(modifier = Modifier.width(5.dp))
-                        }
-
-                        Text(
-                            text = category.nameBn,
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Medium,
-                                fontSize = if (isSelected) 12.sp else 11.5.sp,
-                                letterSpacing = if (isSelected) 0.1.sp else 0.sp
-                            ),
-                            color = textColor,
-                            maxLines = 1,
-                            modifier = Modifier.testTag("category_chip_${category.id}")
-                        )
-                    }
-                }
+                        .size(5.dp)
+                        .clip(CircleShape)
+                        .background(ActiveBulletColor)
+                )
+                Spacer(modifier = Modifier.width(5.dp))
             }
+
+            Text(
+                text = category.nameBn,
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Medium,
+                    fontSize = if (isSelected) 12.sp else 11.5.sp,
+                    letterSpacing = if (isSelected) 0.1.sp else 0.sp
+                ),
+                color = textColor,
+                maxLines = 1,
+                modifier = Modifier.testTag("category_chip_${category.id}")
+            )
         }
     }
 }

@@ -70,10 +70,12 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.auth.AuthManager
 import com.example.data.model.NewsCategories
 import com.example.data.preferences.AppPreferences
+import com.example.sync.CategorySyncManager
 import com.example.sync.NewsAutoUpdateNotifier
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -83,6 +85,7 @@ import kotlinx.coroutines.withContext
 @Composable
 fun SettingsScreen(
     onOpenUrl: (String) -> Unit = {},
+    onClearWebCache: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -90,8 +93,10 @@ fun SettingsScreen(
     val scrollState = rememberScrollState()
     val preferences = remember { AppPreferences.getInstance(context) }
 
-    val currentUser by AuthManager.userState.collectAsState()
-    val autoNotifyEnabled by preferences.autoNotifyEnabled.collectAsState()
+    val currentUser by AuthManager.userState.collectAsStateWithLifecycle()
+    val autoNotifyEnabled by preferences.autoNotifyEnabled.collectAsStateWithLifecycle()
+    val liveCategories by CategorySyncManager.categories.collectAsStateWithLifecycle()
+    val isSyncingCategories by CategorySyncManager.isSyncing.collectAsStateWithLifecycle()
     var isCheckingNews by remember { mutableStateOf(false) }
 
     val bloggerSignInUrl = "https://www.blogger.com/go/signin"
@@ -587,13 +592,37 @@ fun SettingsScreen(
                     HorizontalDivider()
 
                     SettingsActionItem(
+                        icon = Icons.Default.Refresh,
+                        title = if (isSyncingCategories) "ক্যাটাগরি সিঙ্ক হচ্ছে..." else "ক্যাটাগরি রিয়েল-টাইম আপডেট করুন",
+                        subtitle = "সক্রিয় ক্যাটাগরি: ${liveCategories.size}টি (ওয়েবসাইটের সাথে স্বয়ংক্রিয় সিঙ্ক চালু)",
+                        onClick = {
+                            if (!isSyncingCategories) {
+                                CategorySyncManager.syncCategories(context, force = true) { count, updated ->
+                                    val msg = if (updated) {
+                                        "✅ $count টি লাইভ ক্যাটাগরি আপডেট হয়েছে!"
+                                    } else {
+                                        "ক্যাটাগরি তালিকা আপডেট আছে ($count টি)।"
+                                    }
+                                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        },
+                        tag = "sync_categories_button"
+                    )
+
+                    HorizontalDivider()
+
+                    SettingsActionItem(
                         icon = Icons.Default.CleaningServices,
                         title = "ক্যাশ ও ডেটা পরিষ্কার করুন",
                         subtitle = "ওয়েবভিউ ক্যাশ ও কুকিজ রিসেট করুন",
                         onClick = {
                             try {
+                                onClearWebCache()
                                 WebStorage.getInstance().deleteAllData()
                                 android.webkit.CookieManager.getInstance().removeAllCookies(null)
+                                android.webkit.CookieManager.getInstance().flush()
+                                CategorySyncManager.syncCategories(context, force = true)
                                 Toast.makeText(context, "ওয়েব ক্যাশ সফলভাবে পরিষ্কার করা হয়েছে!", Toast.LENGTH_SHORT).show()
                             } catch (e: Exception) {
                                 e.printStackTrace()
@@ -687,7 +716,7 @@ fun SettingsScreen(
                         )
                     }
                     Text(
-                        text = "v1.0.5 (Production)",
+                        text = "v1.0.6 (Production)",
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.primary
                     )

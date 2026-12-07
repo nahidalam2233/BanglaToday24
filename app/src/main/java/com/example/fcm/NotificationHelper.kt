@@ -92,6 +92,7 @@ object NotificationHelper {
         }
     }
 
+    @Suppress("DEPRECATION")
     fun syncFcmToken(context: Context, onResult: ((String?) -> Unit)? = null) {
         try {
             FirebaseMessaging.getInstance().token.addOnCompleteListener { task ->

@@ -65,8 +65,8 @@ class AppPreferences(context: Context) {
 
     fun addBookmark(title: String, url: String) {
         val current = _bookmarks.value.toMutableList()
-        // Prevent duplicate URLs
-        if (current.any { it.url == url }) return
+        // Prevent duplicate URLs (handling trailing slashes & percent-encoding)
+        if (current.any { com.example.data.model.NewsCategories.matchesUrl(it.url, url) }) return
 
         current.add(0, BookmarkItem(title = title, url = url))
         _bookmarks.value = current
@@ -74,13 +74,15 @@ class AppPreferences(context: Context) {
     }
 
     fun removeBookmark(url: String) {
-        val updated = _bookmarks.value.filter { it.url != url }
+        val updated = _bookmarks.value.filterNot {
+            com.example.data.model.NewsCategories.matchesUrl(it.url, url)
+        }
         _bookmarks.value = updated
         saveBookmarks(updated)
     }
 
     fun isBookmarked(url: String): Boolean {
-        return _bookmarks.value.any { it.url == url }
+        return _bookmarks.value.any { com.example.data.model.NewsCategories.matchesUrl(it.url, url) }
     }
 
     private fun saveBookmarks(items: List<BookmarkItem>) {
@@ -201,6 +203,75 @@ class AppPreferences(context: Context) {
         prefs.edit().putString(KEY_LAST_SEEN_POST_KEY, key).apply()
     }
 
+    // --- Real-Time Synced Categories Cache ---
+    fun loadCachedCategories(): List<com.example.data.model.NewsCategory> {
+        val jsonStr = prefs.getString(KEY_CACHED_CATEGORIES, null) ?: return emptyList()
+        return try {
+            val arr = JSONArray(jsonStr)
+            val result = ArrayList<com.example.data.model.NewsCategory>(arr.length())
+            for (i in 0 until arr.length()) {
+                val obj = arr.getJSONObject(i)
+                val id = obj.optString("id", "")
+                val name = obj.optString("nameBn", "")
+                val url = obj.optString("url", "")
+                if (id.isNotBlank() && name.isNotBlank() && url.isNotBlank()) {
+                    result.add(com.example.data.model.NewsCategory(id = id, nameBn = name, url = url))
+                }
+            }
+            result
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    fun saveCachedCategories(items: List<com.example.data.model.NewsCategory>, syncedAt: Long) {
+        try {
+            val arr = JSONArray()
+            for (item in items) {
+                arr.put(
+                    JSONObject().apply {
+                        put("id", item.id)
+                        put("nameBn", item.nameBn)
+                        put("url", item.url)
+                    }
+                )
+            }
+            prefs.edit()
+                .putString(KEY_CACHED_CATEGORIES, arr.toString())
+                .putLong(KEY_CATEGORIES_SYNCED_AT, syncedAt)
+                .apply()
+        } catch (_: Exception) {
+            // Ignore write issues
+        }
+    }
+
+    fun getCategoriesSyncedAt(): Long = prefs.getLong(KEY_CATEGORIES_SYNCED_AT, 0L)
+
+    fun loadCachedRawLabels(): List<String> {
+        val jsonStr = prefs.getString(KEY_CACHED_RAW_LABELS, null) ?: return emptyList()
+        return try {
+            val arr = JSONArray(jsonStr)
+            val result = ArrayList<String>(arr.length())
+            for (i in 0 until arr.length()) {
+                val s = arr.optString(i, "")
+                if (s.isNotBlank()) result.add(s)
+            }
+            result
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    fun saveCachedRawLabels(labels: List<String>) {
+        try {
+            val arr = JSONArray()
+            labels.forEach { arr.put(it) }
+            prefs.edit().putString(KEY_CACHED_RAW_LABELS, arr.toString()).apply()
+        } catch (_: Exception) {
+            // Ignore write issues
+        }
+    }
+
     companion object {
         private const val KEY_BOOKMARKS = "bookmarks"
         private const val KEY_NOTIFICATIONS = "notifications"
@@ -212,6 +283,9 @@ class AppPreferences(context: Context) {
         private const val KEY_AUTO_NOTIFY = "auto_notify_new_news"
         private const val KEY_LAST_SEEN_POST_ID = "last_seen_post_id"
         private const val KEY_LAST_SEEN_POST_KEY = "last_seen_post_key_janapad"
+        private const val KEY_CACHED_CATEGORIES = "cached_live_categories_v1"
+        private const val KEY_CACHED_RAW_LABELS = "cached_raw_labels_v1"
+        private const val KEY_CATEGORIES_SYNCED_AT = "categories_synced_at_v1"
 
         @Volatile
         private var INSTANCE: AppPreferences? = null
