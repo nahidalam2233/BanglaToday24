@@ -1,16 +1,18 @@
 package com.example.ui.components
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,7 +20,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -31,10 +35,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -48,24 +51,24 @@ fun CategoryBar(
     onCategorySelected: (NewsCategory) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val scrollState = rememberScrollState()
+    val listState = rememberLazyListState()
 
-    // Vibrant Red Gradient for Active Highlight
     val activeGradient = remember {
         Brush.horizontalGradient(
             colors = listOf(
-                Color(0xFFE53935), // Vibrant Crimson
-                Color(0xFFC62828)  // Deep Brand Red
+                Color(0xFFE53935),
+                Color(0xFFC62828)
             )
         )
     }
 
-    // Auto-scroll to selected category smoothly
-    val selectedIndex = NewsCategories.list.indexOfFirst { it.url == selectedCategoryUrl }
+    val selectedIndex = remember(selectedCategoryUrl) {
+        NewsCategories.list.indexOfFirst { NewsCategories.matchesUrl(it.url, selectedCategoryUrl) }
+    }
+
     LaunchedEffect(selectedIndex) {
         if (selectedIndex >= 0) {
-            val targetScroll = (selectedIndex * 85).coerceAtMost(scrollState.maxValue)
-            scrollState.animateScrollTo(targetScroll)
+            listState.animateScrollToItem(index = selectedIndex, scrollOffset = -60)
         }
     }
 
@@ -74,59 +77,55 @@ fun CategoryBar(
         shadowElevation = 0.5.dp,
         modifier = modifier.fillMaxWidth()
     ) {
-        // Ultra-slim category bar: 34dp height with dynamic highlighted chips
-        Row(
+        // Virtualized LazyRow + GPU graphicsLayer transforms for 90Hz-120Hz smooth scrolling
+        LazyRow(
+            state = listState,
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 3.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(34.dp)
-                .horizontalScroll(scrollState)
-                .padding(horizontal = 8.dp, vertical = 2.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically
         ) {
-            NewsCategories.list.forEach { category ->
-                val isSelected = selectedCategoryUrl == category.url
+            items(
+                items = NewsCategories.list,
+                key = { it.id }
+            ) { category ->
+                val isSelected = NewsCategories.matchesUrl(category.url, selectedCategoryUrl)
 
-                // Dynamic scale and transition animation
                 val chipScale by animateFloatAsState(
                     targetValue = if (isSelected) 1.03f else 1.0f,
                     animationSpec = spring(
-                        dampingRatio = Spring.DampingRatioMediumBouncy,
-                        stiffness = Spring.StiffnessLow
+                        dampingRatio = Spring.DampingRatioNoBouncy,
+                        stiffness = Spring.StiffnessMediumLow
                     ),
                     label = "chip_scale"
                 )
 
                 val textColor by animateColorAsState(
                     targetValue = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                    animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing),
                     label = "category_text"
                 )
 
+                val chipShape = remember { RoundedCornerShape(14.dp) }
+
                 Box(
                     modifier = Modifier
-                        .scale(chipScale)
+                        .graphicsLayer {
+                            scaleX = chipScale
+                            scaleY = chipScale
+                        }
                         .height(28.dp)
-                        .then(
-                            if (isSelected) {
-                                Modifier.shadow(
-                                    elevation = 2.dp,
-                                    shape = RoundedCornerShape(14.dp),
-                                    ambientColor = Color(0xFFC62828).copy(alpha = 0.35f),
-                                    spotColor = Color(0xFFE53935).copy(alpha = 0.45f)
-                                )
-                            } else {
-                                Modifier
-                            }
-                        )
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(chipShape)
                         .then(
                             if (isSelected) {
                                 Modifier
                                     .background(activeGradient)
                                     .border(
                                         width = 0.75.dp,
-                                        color = Color(0xFFFFD54F).copy(alpha = 0.7f),
-                                        shape = RoundedCornerShape(14.dp)
+                                        color = Color(0xFFFFD54F).copy(alpha = 0.75f),
+                                        shape = chipShape
                                     )
                             } else {
                                 Modifier
@@ -134,7 +133,7 @@ fun CategoryBar(
                                     .border(
                                         width = 0.5.dp,
                                         color = MaterialTheme.colorScheme.outline.copy(alpha = 0.18f),
-                                        shape = RoundedCornerShape(14.dp)
+                                        shape = chipShape
                                     )
                             }
                         )
@@ -151,7 +150,6 @@ fun CategoryBar(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center
                     ) {
-                        // Glowing live bullet indicator for active category
                         if (isSelected) {
                             Box(
                                 modifier = Modifier

@@ -94,7 +94,7 @@ fun SettingsScreen(
     val autoNotifyEnabled by preferences.autoNotifyEnabled.collectAsState()
     var isCheckingNews by remember { mutableStateOf(false) }
 
-    val adminWpUrl = "https://banglatoday24.xyz/wp-admin/"
+    val bloggerSignInUrl = "https://www.blogger.com/go/signin"
     val brandRed = colorResource(R.color.news_primary)
 
     Scaffold(
@@ -125,7 +125,7 @@ fun SettingsScreen(
         ) {
 
             // ==========================================
-            // 1. ADMIN LOGIN CARD (WordPress Admin)
+            // 1. ADMIN LOGIN CARD (Blogger Sign in)
             // ==========================================
             Card(
                 modifier = Modifier
@@ -147,12 +147,12 @@ fun SettingsScreen(
                             modifier = Modifier
                                 .size(38.dp)
                                 .clip(CircleShape)
-                                .background(brandRed),
+                                .background(Color(0xFFFF6D00)),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Default.AdminPanelSettings,
-                                contentDescription = "অ্যাডমিন আইকন",
+                                contentDescription = "Blogger অ্যাডমিন আইকন",
                                 tint = Color.White,
                                 modifier = Modifier.size(22.dp)
                             )
@@ -163,7 +163,7 @@ fun SettingsScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
-                                    text = "অ্যাডমিন লগইন",
+                                    text = "Blogger Sign in",
                                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
@@ -171,13 +171,13 @@ fun SettingsScreen(
                                 Box(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(6.dp))
-                                        .background(brandRed.copy(alpha = 0.12f))
+                                        .background(Color(0xFFFF6D00).copy(alpha = 0.14f))
                                         .padding(horizontal = 6.dp, vertical = 2.dp)
                                 ) {
                                     Text(
-                                        text = "WordPress",
+                                        text = "Blogger",
                                         style = MaterialTheme.typography.labelSmall.copy(
-                                            color = brandRed,
+                                            color = Color(0xFFE65100),
                                             fontWeight = FontWeight.Bold,
                                             fontSize = 10.sp
                                         )
@@ -186,9 +186,9 @@ fun SettingsScreen(
                             }
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
-                                text = "banglatoday24.xyz/wp-admin/",
+                                text = "blogger.com • দৈনিক বাংলা জনপদ অ্যাডমিন",
                                 style = MaterialTheme.typography.labelMedium.copy(
-                                    color = brandRed,
+                                    color = Color(0xFFE65100),
                                     fontWeight = FontWeight.SemiBold
                                 )
                             )
@@ -198,7 +198,7 @@ fun SettingsScreen(
                     Spacer(modifier = Modifier.height(10.dp))
 
                     Text(
-                        text = "নতুন সংবাদ প্রকাশ, পোস্ট সম্পাদনা এবং ওয়েবসাইট ড্যাশবোর্ড পরিচালনা করতে সরাসরি অ্যাডমিন প্যানেলে লগইন করুন।",
+                        text = "নতুন সংবাদ প্রকাশ, পোস্ট সম্পাদনা এবং ব্লগ ড্যাশবোর্ড পরিচালনা করতে আপনার Blogger অ্যাকাউন্ট দিয়ে সাইন ইন করুন।",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         lineHeight = 18.sp
@@ -212,13 +212,13 @@ fun SettingsScreen(
                     ) {
                         Button(
                             onClick = {
-                                onOpenUrl(adminWpUrl)
+                                onOpenUrl(bloggerSignInUrl)
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = brandRed),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE65100)),
                             shape = RoundedCornerShape(8.dp),
                             modifier = Modifier
                                 .weight(1f)
-                                .height(40.dp)
+                                .height(42.dp)
                                 .testTag("admin_open_in_app_button")
                         ) {
                             Icon(
@@ -228,7 +228,7 @@ fun SettingsScreen(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "অ্যাপে লগইন",
+                                text = "Blogger Sign in",
                                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
                             )
                         }
@@ -236,7 +236,7 @@ fun SettingsScreen(
                         OutlinedButton(
                             onClick = {
                                 try {
-                                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(adminWpUrl))
+                                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(bloggerSignInUrl))
                                     context.startActivity(intent)
                                 } catch (e: Exception) {
                                     Toast.makeText(context, "ব্রাউজার খোলা সম্ভব হয়নি", Toast.LENGTH_SHORT).show()
@@ -245,7 +245,7 @@ fun SettingsScreen(
                             shape = RoundedCornerShape(8.dp),
                             modifier = Modifier
                                 .weight(1f)
-                                .height(40.dp)
+                                .height(42.dp)
                                 .testTag("admin_open_in_browser_button")
                         ) {
                             Icon(
@@ -344,7 +344,7 @@ fun SettingsScreen(
                     Spacer(modifier = Modifier.height(10.dp))
 
                     Text(
-                        text = "বাংলা টুডে ২৪ ওয়েবসাইটে কোনো নতুন সংবাদ পোস্ট হওয়া মাত্রই আপনার ডিভাইসে স্বয়ংক্রিয়ভাবে পুশ নোটিফিকেশন চলে আসবে।",
+                        text = "দৈনিক বাংলা জনপদ ওয়েবসাইটে কোনো নতুন সংবাদ পোস্ট হওয়া মাত্রই আপনার ডিভাইসে স্বয়ংক্রিয়ভাবে পুশ নোটিফিকেশন চলে আসবে।",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         lineHeight = 18.sp
@@ -408,16 +408,25 @@ fun SettingsScreen(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
-                    Image(
-                        painter = painterResource(R.drawable.ic_bangla_today_logo),
-                        contentDescription = "বাংলা টুডে লোগো",
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(100.dp)
-                            .padding(bottom = 10.dp)
-                    )
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color.White)
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Image(
+                            painter = painterResource(R.drawable.ic_bangla_janapad_logo),
+                            contentDescription = "দৈনিক বাংলা জনপদ লোগো",
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(92.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(12.dp))
                     Text(
-                        text = "বাংলা টুডে ২৪ (Bangla Today 24)",
+                        text = "দৈনিক বাংলা জনপদ (Dainik Bangla Janapad)",
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -550,12 +559,12 @@ fun SettingsScreen(
                 Column {
                     SettingsActionItem(
                         icon = Icons.Default.AdminPanelSettings,
-                        title = "অ্যাডমিন প্যানেল (wp-admin)",
-                        subtitle = "banglatoday24.xyz/wp-admin/ ড্যাশবোর্ড খুলুন",
+                        title = "Blogger Sign in (অ্যাডমিন প্যানেল)",
+                        subtitle = "blogger.com ব্লগ ড্যাশবোর্ডে সাইন ইন করুন",
                         onClick = {
-                            onOpenUrl(adminWpUrl)
+                            onOpenUrl(bloggerSignInUrl)
                         },
-                        tag = "admin_wp_action_item"
+                        tag = "admin_blogger_action_item"
                     )
 
                     HorizontalDivider()
@@ -563,7 +572,7 @@ fun SettingsScreen(
                     SettingsActionItem(
                         icon = Icons.Default.OpenInBrowser,
                         title = "ওয়েবসাইট ভিজিট করুন",
-                        subtitle = "বাহ্যিক ওয়েব ব্রাউজারে banglatoday24.xyz খুলুন",
+                        subtitle = "বাহ্যিক ওয়েব ব্রাউজারে www.banglajanapad.com খুলুন",
                         onClick = {
                             try {
                                 val intent = Intent(Intent.ACTION_VIEW, Uri.parse(NewsCategories.BASE_URL))
@@ -598,13 +607,13 @@ fun SettingsScreen(
                     SettingsActionItem(
                         icon = Icons.Default.Share,
                         title = "অ্যাপ শেয়ার করুন",
-                        subtitle = "বন্ধুদের সাথে বাংলা টুডে অ্যাপ শেয়ার করুন",
+                        subtitle = "বন্ধুদের সাথে দৈনিক বাংলা জনপদ অ্যাপ শেয়ার করুন",
                         onClick = {
                             val intent = Intent(Intent.ACTION_SEND).apply {
                                 type = "text/plain"
                                 putExtra(
                                     Intent.EXTRA_TEXT,
-                                    "বাংলা টুডে নিউজ অ্যাপ ডাউনলোড করুন এবং সর্বশেষ সংবাদ জানুন সবার আগে:\n${NewsCategories.BASE_URL}"
+                                    "দৈনিক বাংলা জনপদ নিউজ অ্যাপ ডাউনলোড করুন এবং সর্বশেষ সংবাদ জানুন সবার আগে:\n${NewsCategories.BASE_URL}"
                                 )
                             }
                             context.startActivity(Intent.createChooser(intent, "অ্যাপ শেয়ার করুন"))
@@ -678,7 +687,7 @@ fun SettingsScreen(
                         )
                     }
                     Text(
-                        text = "v1.0.3 (Production)",
+                        text = "v1.0.5 (Production)",
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.primary
                     )

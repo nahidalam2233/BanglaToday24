@@ -7,20 +7,22 @@ import android.content.Intent
 import android.os.Build
 import android.text.Html
 import android.util.Log
+import com.example.data.model.NewsCategories
 import com.example.data.preferences.AppPreferences
 import com.example.fcm.NotificationHelper
 import com.example.receiver.NewsCheckReceiver
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import org.json.JSONArray
+import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
 object NewsAutoUpdateNotifier {
     private const val TAG = "NewsAutoUpdate"
-    private const val WP_POSTS_API = "https://banglatoday24.xyz/wp-json/wp/v2/posts?per_page=5"
+    private const val BLOGGER_FEED_API = "${NewsCategories.BASE_URL}/feeds/posts/default?alt=json&max-results=5"
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
@@ -28,7 +30,7 @@ object NewsAutoUpdateNotifier {
         .build()
 
     /**
-     * Checks for newly published posts from the banglatoday24.xyz WordPress API.
+     * Checks for newly published posts from the banglajanapad.com Blogger JSON Feed.
      * If a new post is detected, triggers an Android system notification.
      */
     fun checkForNewPosts(context: Context, onComplete: ((newPostsFound: Int) -> Unit)? = null) {
@@ -39,73 +41,87 @@ object NewsAutoUpdateNotifier {
         }
 
         CoroutineScope(Dispatchers.IO).launch {
+            var newPostsCount = 0
             try {
                 val request = Request.Builder()
-                    .url(WP_POSTS_API)
-                    .header("User-Agent", "BanglaToday24-Android-App/1.0.3")
+                    .url(BLOGGER_FEED_API)
+                    .header("User-Agent", "BanglaJanapad-Android-App/1.0.5")
                     .build()
 
                 client.newCall(request).execute().use { response ->
                     if (!response.isSuccessful) {
-                        Log.w(TAG, "Failed to fetch WP posts: HTTP ${response.code}")
-                        onComplete?.invoke(0)
-                        return@launch
+                        Log.w(TAG, "Failed to fetch Blogger feed: HTTP ${response.code}")
+                        return@use
                     }
 
                     val bodyStr = response.body?.string() ?: ""
-                    if (bodyStr.isBlank() || !bodyStr.trim().startsWith("[")) {
-                        onComplete?.invoke(0)
-                        return@launch
+                    if (bodyStr.isBlank() || !bodyStr.trim().startsWith("{")) {
+                        return@use
                     }
 
-                    val postsArray = JSONArray(bodyStr)
-                    if (postsArray.length() == 0) {
-                        onComplete?.invoke(0)
-                        return@launch
+                    val rootObj = JSONObject(bodyStr)
+                    val feedObj = rootObj.optJSONObject("feed")
+                    val entries = feedObj?.optJSONArray("entry")
+                    if (entries == null || entries.length() == 0) {
+                        return@use
                     }
 
-                    val lastSeenId = prefs.getLastSeenPostId()
-                    val firstPost = postsArray.getJSONObject(0)
-                    val newestId = firstPost.optLong("id", 0L)
-
-                    // First run initialization: save latest post ID without spamming
-                    if (lastSeenId == 0L) {
-                        if (newestId > 0) {
-                            prefs.saveLastSeenPostId(newestId)
-                            Log.d(TAG, "Initialized lastSeenPostId to $newestId")
-                        }
-                        onComplete?.invoke(0)
-                        return@launch
+                    val firstEntry = entries.getJSONObject(0)
+                    val newestKey = firstEntry.optJSONObject("id")?.optString("\$t", "") ?: ""
+                    if (newestKey.isBlank()) {
+                        return@use
                     }
 
-                    var newPostsCount = 0
-                    // Check if new post published (newestId > lastSeenId)
-                    if (newestId > lastSeenId) {
-                        // Notify for the latest new post
-                        val rawTitle = firstPost.optJSONObject("title")?.optString("rendered", "") ?: ""
+                    val lastSeenKey = prefs.getLastSeenPostKey()
+
+                    // First run initialization: save latest post key without spamming
+                    if (lastSeenKey.isBlank()) {
+                        prefs.saveLastSeenPostKey(newestKey)
+                        Log.d(TAG, "Initialized lastSeenPostKey to $newestKey")
+                        return@use
+                    }
+
+                    if (newestKey != lastSeenKey) {
+                        val rawTitle = firstEntry.optJSONObject("title")?.optString("\$t", "") ?: ""
                         val cleanTitle = cleanHtmlTitle(rawTitle)
-                        val postLink = firstPost.optString("link", "https://banglatoday24.xyz")
+
+                        var postLink = NewsCategories.BASE_URL
+                        val linksArray = firstEntry.optJSONArray("link")
+                        if (linksArray != null) {
+                            for (i in 0 until linksArray.length()) {
+                                val linkObj = linksArray.getJSONObject(i)
+                                if (linkObj.optString("rel") == "alternate") {
+                                    val href = linkObj.optString("href", "")
+                                    if (href.isNotBlank()) {
+                                        postLink = href
+                                        break
+                                    }
+                                }
+                            }
+                        }
 
                         if (cleanTitle.isNotBlank()) {
                             NotificationHelper.showNotification(
                                 context = context,
                                 title = cleanTitle,
-                                body = "বাংলা টুডে ২৪-এ নতুন সংবাদ প্রকাশিত হয়েছে। বিস্তারিত জানতে ট্যাপ করুন।",
+                                body = "দৈনিক বাংলা জনপদ-এ নতুন সংবাদ প্রকাশিত হয়েছে। বিস্তারিত জানতে ট্যাপ করুন।",
                                 url = postLink
                             )
                             newPostsCount++
-                            Log.d(TAG, "Notified new post: $cleanTitle ($newestId)")
+                            Log.d(TAG, "Notified new Blogger post: $cleanTitle ($newestKey)")
                         }
 
-                        // Update stored ID to the newest
-                        prefs.saveLastSeenPostId(newestId)
+                        prefs.saveLastSeenPostKey(newestKey)
                     }
-
-                    onComplete?.invoke(newPostsCount)
                 }
             } catch (e: Exception) {
-                Log.e(TAG, "Error checking for new posts: ${e.message}", e)
-                onComplete?.invoke(0)
+                Log.e(TAG, "Error checking for new Blogger posts: ${e.message}", e)
+            } finally {
+                if (onComplete != null) {
+                    withContext(Dispatchers.Main) {
+                        onComplete(newPostsCount)
+                    }
+                }
             }
         }
     }

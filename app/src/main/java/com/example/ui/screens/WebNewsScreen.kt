@@ -76,7 +76,7 @@ fun WebNewsScreen(
     var showRestoredBanner by remember { mutableStateOf(false) }
 
     var currentUrl by remember { mutableStateOf(initialUrl) }
-    var pageTitle by remember { mutableStateOf("বাংলা টুডে ২৪") }
+    var pageTitle by remember { mutableStateOf("দৈনিক বাংলা জনপদ") }
     var progress by remember { mutableIntStateOf(0) }
     var isLoading by remember { mutableStateOf(true) }
     var hasError by remember { mutableStateOf(false) }
@@ -146,7 +146,7 @@ fun WebNewsScreen(
                             }
                         } else {
                             preferences.addBookmark(
-                                title = if (pageTitle.isNotBlank()) pageTitle else "বাংলা টুডে সংবাদ",
+                                title = if (pageTitle.isNotBlank()) pageTitle else "দৈনিক বাংলা জনপদ সংবাদ",
                                 url = currentUrl
                             )
                             scope.launch {
@@ -176,10 +176,13 @@ fun WebNewsScreen(
                     selectedCategoryUrl = currentUrl,
                     onCategorySelected = { category ->
                         hasError = false
+                        val sameCategory = NewsCategories.matchesUrl(currentUrl, category.url)
                         currentUrl = category.url
                         isLoading = true
                         progress = 25
-                        webViewInstance?.loadUrl(category.url)
+                        if (sameCategory) {
+                            webViewInstance?.loadUrl(category.url)
+                        }
                     },
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -283,13 +286,14 @@ fun WebNewsScreen(
                     }
                 )
 
-                // If error occurs and device is offline, show friendly OfflineErrorView overlay
-                if (hasError && !isOnline) {
+                // Show friendly OfflineErrorView overlay whenever main-frame loading fails
+                if (hasError) {
                     OfflineErrorView(
                         errorMsg = errorMsg,
                         onRetry = {
                             if (isOnline) {
                                 hasError = false
+                                isLoading = true
                                 webViewInstance?.reload()
                             } else {
                                 scope.launch {
@@ -302,22 +306,25 @@ fun WebNewsScreen(
                     )
                 }
 
-                // Dynamic Floating Scroll-to-Top button
+                // Dynamic Floating Scroll-to-Top button (smooth scroll for 90-120Hz)
                 FloatingActionButton(
                     onClick = {
-                        webViewInstance?.scrollTo(0, 0)
+                        webViewInstance?.evaluateJavascript(
+                            "window.scrollTo({ top: 0, behavior: 'smooth' });",
+                            null
+                        )
                     },
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .padding(end = 12.dp, bottom = 12.dp)
-                        .size(36.dp),
-                    containerColor = colorResource(R.color.news_primary).copy(alpha = 0.85f),
+                        .size(44.dp),
+                    containerColor = colorResource(R.color.news_primary).copy(alpha = 0.88f),
                     contentColor = Color.White
                 ) {
                     Icon(
                         imageVector = Icons.Default.KeyboardArrowUp,
                         contentDescription = "শীর্ষে যান",
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(22.dp)
                     )
                 }
             }
@@ -330,7 +337,7 @@ private fun shareArticle(context: Context, title: String, url: String) {
         val shareIntent = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
             putExtra(Intent.EXTRA_SUBJECT, title)
-            putExtra(Intent.EXTRA_TEXT, "$title\n\nবিস্তারিত পড়ুন বাংলা টুডে ২৪-এ:\n$url")
+            putExtra(Intent.EXTRA_TEXT, "$title\n\nবিস্তারিত পড়ুন দৈনিক বাংলা জনপদ-এ:\n$url")
         }
         context.startActivity(Intent.createChooser(shareIntent, "সংবাদ শেয়ার করুন"))
     } catch (e: Exception) {

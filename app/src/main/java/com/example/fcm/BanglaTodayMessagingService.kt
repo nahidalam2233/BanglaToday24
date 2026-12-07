@@ -37,7 +37,7 @@ class BanglaTodayMessagingService : FirebaseMessagingService() {
 
         // 3. Fallbacks if completely empty
         if (title.isNullOrBlank()) {
-            title = "Bangla Today - তাজা খবর"
+            title = "দৈনিক বাংলা জনপদ - তাজা খবর"
         }
         if (body.isNullOrBlank()) {
             body = "নতুন সংবাদ প্রকাশিত হয়েছে। বিস্তারিত পড়তে ক্লিক করুন।"

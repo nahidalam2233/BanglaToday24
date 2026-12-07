@@ -42,10 +42,10 @@ fun OfflineErrorView(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Image(
-            painter = painterResource(R.drawable.ic_bangla_today_logo),
-            contentDescription = "বাংলা টুডে লোগো",
+            painter = painterResource(R.drawable.ic_bangla_janapad_logo),
+            contentDescription = "দৈনিক বাংলা জনপদ লোগো",
             modifier = Modifier
-                .height(90.dp)
+                .height(96.dp)
                 .padding(bottom = 12.dp)
         )
 

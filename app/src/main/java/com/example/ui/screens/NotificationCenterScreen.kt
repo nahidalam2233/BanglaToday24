@@ -176,17 +176,24 @@ fun NotificationCenterScreen(
                             .padding(14.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Image(
-                            painter = painterResource(R.drawable.ic_bangla_today_logo),
-                            contentDescription = "বাংলা টুডে লোগো",
+                        Box(
                             modifier = Modifier
-                                .size(56.dp)
+                                .size(width = 72.dp, height = 46.dp)
                                 .clip(RoundedCornerShape(8.dp))
-                        )
-                        Spacer(modifier = Modifier.width(14.dp))
+                                .background(Color.White)
+                                .padding(4.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Image(
+                                painter = painterResource(R.drawable.ic_bangla_janapad_logo),
+                                contentDescription = "দৈনিক বাংলা জনপদ লোগো",
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
                         Column {
                             Text(
-                                text = "বাংলা টুডে ২৪ নোটিফিকেশন",
+                                text = "দৈনিক বাংলা জনপদ নোটিফিকেশন",
                                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -352,7 +359,7 @@ fun NotificationCenterScreen(
                                 onClick = {
                                     NotificationHelper.showNotification(
                                         context = context,
-                                        title = "বাংলা টুডে: ব্রেকিং নিউজ",
+                                        title = "দৈনিক বাংলা জনপদ: ব্রেকিং নিউজ",
                                         body = "বাংলাদেশ ও আন্তর্জাতিক সর্বশেষ সংবাদ জানতে অ্যাপে ভিজিট করুন।",
                                         url = NewsCategories.BASE_URL
                                     )
@@ -408,7 +415,7 @@ fun NotificationCenterScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 Text(
-                                    text = "banglatoday24.xyz লাইভ সিঙ্ক সক্রিয়",
+                                    text = "www.banglajanapad.com লাইভ সিঙ্ক সক্রিয়",
                                     style = MaterialTheme.typography.labelSmall.copy(
                                         color = Color(0xFF2E7D32),
                                         fontWeight = FontWeight.SemiBold

@@ -17,7 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Bookmark
@@ -85,21 +85,28 @@ fun NewsTopAppBar(
                     .padding(horizontal = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Circular Brand Logo (26dp)
-                Image(
-                    painter = painterResource(R.drawable.ic_bangla_today_logo),
-                    contentDescription = "বাংলা টুডে ২৪ লোগো",
-                    modifier = Modifier
-                        .size(26.dp)
-                        .clip(CircleShape)
-                )
+                // Brand Logo Pill
+                Surface(
+                    color = Color.White,
+                    shape = RoundedCornerShape(6.dp),
+                    modifier = Modifier.height(28.dp)
+                ) {
+                    Image(
+                        painter = painterResource(R.drawable.ic_bangla_janapad_logo),
+                        contentDescription = "দৈনিক বাংলা জনপদ লোগো",
+                        modifier = Modifier
+                            .padding(horizontal = 4.dp, vertical = 2.dp)
+                            .height(24.dp)
+                            .width(56.dp)
+                    )
+                }
 
                 Spacer(modifier = Modifier.width(8.dp))
 
                 // Brand Title & live subtitle
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "বাংলা টুডে ২৪",
+                        text = "দৈনিক বাংলা জনপদ",
                         style = MaterialTheme.typography.titleSmall.copy(
                             fontWeight = FontWeight.ExtraBold,
                             fontSize = 15.sp,
@@ -108,7 +115,7 @@ fun NewsTopAppBar(
                         color = Color.White,
                         maxLines = 1
                     )
-                    if (title.isNotBlank() && title != "Bangla Today 24" && title != "Home") {
+                    if (title.isNotBlank() && title != "দৈনিক বাংলা জনপদ" && title != "Bangla Janapad" && title != "Home") {
                         Text(
                             text = title,
                             style = MaterialTheme.typography.labelSmall.copy(

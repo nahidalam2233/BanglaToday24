@@ -1,38 +1,29 @@
 ===================================================================
-Bangla Today 24 (Official Android App) - Production Release APK v1.0.3
+Dainik Bangla Janapad (দৈনিক বাংলা জনপদ) - Release APK v1.0.5
 ===================================================================
 
-[What's New in v1.0.3]:
-1. Dynamic & Highlighted Top Categories:
-   - Selected category chip pops dynamically with vibrant crimson gradient (#E53935 to #C62828), golden accent border, glowing live indicator dot (●), and spring bounce animation.
-   - Smooth auto-scrolling to keep active category in view.
+[Updates in v1.0.5]:
+1. 90Hz - 120Hz High Refresh Rate Optimization:
+   - Enabled hardware-accelerated 90Hz/120Hz display mode selection in MainActivity.
+   - Optimized CategoryBar with virtualized LazyRow and GPU graphicsLayer transforms.
+   - Tuned WebView hardware layer and touch-scroll CSS for smooth 90-120Hz scrolling.
 
-2. Ultra-Slim Hairline Ticker / Bottom Bar:
-   - Eliminated heavy dark drop shadows.
-   - Added ultra-thin hairline top border (0.5dp) across the bottom bar.
-   - Injected web CSS to ensure website news tickers (.scroll, .ticker, .footer-scroll) also have refined 0.5px hairline borders.
+2. Fixed All Category News Loading:
+   - Updated all 25 categories in NewsCategories to match active banglajanapad.com Blogger labels.
+   - Added Unicode-normalized URL matching and automatic fallback for empty site-menu category aliases.
 
-3. WordPress Admin Login Integration:
-   - Direct link to https://banglatoday24.xyz/wp-admin/ inside the Settings screen.
-   - Admins can log in directly inside the app or in an external browser to publish and edit news articles.
+3. Fixed Missing Facebook, YouTube & Site Menu Icons:
+   - Fixed cdnjs.cloudflare.com URL rewrite bug (previously breaking FontAwesome 6.5, FontAwesome 4.7, LineAwesome, and jQuery).
+   - Enforced FontAwesome font-family rules and fixed relative Facebook URL in the mobile side drawer.
 
-4. 100% Automated Background News Notification System:
-   - When a new article is published on banglatoday24.xyz, the app automatically detects it via the live WordPress REST API.
-   - Sends real-time high-priority notification with article title, sound, vibration, and direct article opening.
-   - Runs periodically in the background (via AlarmManager + BroadcastReceiver) and persists through device restarts.
-   - Includes manual "এখনই নতুন নিউজ চেক করুন" button and auto-notification toggle.
+4. Stability & Bug Fixes:
+   - Fixed background-thread Toast crash in NewsAutoUpdateNotifier callback.
+   - Added SecurityException guard for notifications and improved error view recovery.
 
-[APK Details for APKPure & App Stores]:
+[APK Details]:
+- App Name: Bangla Janapad (দৈনিক বাংলা জনপদ)
 - Package Name: com.nahidalam.banglatoday24
-- Version Code: 4
-- Version Name: 1.0.3
-- Target SDK: 36 (Android 16)
-- Min SDK: 24 (Android 7.0+)
-- Signature Schemes: Signed with APK Signature Scheme v2 & v3 (Release)
-
-[Files Available for Download in APK_RELEASE]:
-1. BanglaToday24-release.apk      -> Signed Production Release APK v1.0.3 (~23 MB)
-2. BanglaToday24-v1.0.3-APK.zip   -> Full zip with release APK and my-upload-key.jks (~22 MB)
-3. BanglaToday24-debug.apk        -> Debug build for local testing (~31 MB)
-4. my-upload-key.jks              -> Keystore used to sign the APK (password: banglatoday24)
+- Version Code: 6
+- Version Name: 1.0.5
+- Signature Schemes: Verified APK Signature Scheme v2 & v3 (Release)
 ===================================================================

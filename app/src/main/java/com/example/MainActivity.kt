@@ -5,12 +5,18 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.view.Display
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -67,11 +73,13 @@ import com.example.data.model.NewsCategories
 import com.example.data.preferences.AppPreferences
 import com.example.fcm.NotificationHelper
 import com.example.sync.NewsAutoUpdateNotifier
+import com.example.ui.components.OpeningSplashScreen
 import com.example.ui.screens.BookmarksScreen
 import com.example.ui.screens.NotificationCenterScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.WebNewsScreen
 import com.example.ui.theme.MyApplicationTheme
+import kotlinx.coroutines.delay
 
 enum class MainNavTab(
     val labelBn: String,
@@ -91,6 +99,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableHighRefreshRate()
         enableEdgeToEdge()
 
         // 1. Setup notification channel
@@ -111,11 +120,57 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             MyApplicationTheme {
-                MainAppScreen(
-                    targetUrl = targetUrlState.value,
-                    onUrlHandled = { targetUrlState.value = it }
-                )
+                var showOpeningSplash by remember { mutableStateOf(true) }
+
+                LaunchedEffect(Unit) {
+                    delay(1350)
+                    showOpeningSplash = false
+                }
+
+                Box(modifier = Modifier.fillMaxSize()) {
+                    MainAppScreen(
+                        targetUrl = targetUrlState.value,
+                        onUrlHandled = { targetUrlState.value = it }
+                    )
+
+                    AnimatedVisibility(
+                        visible = showOpeningSplash,
+                        exit = fadeOut(animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing))
+                    ) {
+                        OpeningSplashScreen(
+                            onSkip = { showOpeningSplash = false }
+                        )
+                    }
+                }
             }
+        }
+    }
+
+    private fun enableHighRefreshRate() {
+        try {
+            window.addFlags(WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED)
+            val currentDisplay: Display? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                display
+            } else {
+                @Suppress("DEPRECATION")
+                windowManager.defaultDisplay
+            }
+            val activeMode = currentDisplay?.mode ?: return
+            val bestMode = currentDisplay.supportedModes
+                .filter {
+                    it.physicalWidth == activeMode.physicalWidth &&
+                        it.physicalHeight == activeMode.physicalHeight
+                }
+                .maxByOrNull { it.refreshRate }
+                ?: currentDisplay.supportedModes.maxByOrNull { it.refreshRate }
+
+            if (bestMode != null && bestMode.refreshRate > activeMode.refreshRate) {
+                window.attributes = window.attributes.apply {
+                    preferredDisplayModeId = bestMode.modeId
+                }
+            }
+        } catch (_: Exception) {
+            // Keep default display refresh rate if device restricts mode switching
         }
     }
 

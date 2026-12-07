@@ -193,6 +193,14 @@ class AppPreferences(context: Context) {
         prefs.edit().putLong(KEY_LAST_SEEN_POST_ID, id).apply()
     }
 
+    fun getLastSeenPostKey(): String {
+        return prefs.getString(KEY_LAST_SEEN_POST_KEY, "") ?: ""
+    }
+
+    fun saveLastSeenPostKey(key: String) {
+        prefs.edit().putString(KEY_LAST_SEEN_POST_KEY, key).apply()
+    }
+
     companion object {
         private const val KEY_BOOKMARKS = "bookmarks"
         private const val KEY_NOTIFICATIONS = "notifications"
@@ -203,6 +211,7 @@ class AppPreferences(context: Context) {
         private const val KEY_TOPIC_ALL = "topic_all"
         private const val KEY_AUTO_NOTIFY = "auto_notify_new_news"
         private const val KEY_LAST_SEEN_POST_ID = "last_seen_post_id"
+        private const val KEY_LAST_SEEN_POST_KEY = "last_seen_post_key_janapad"
 
         @Volatile
         private var INSTANCE: AppPreferences? = null

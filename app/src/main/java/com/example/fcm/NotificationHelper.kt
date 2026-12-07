@@ -17,7 +17,7 @@ import com.example.data.preferences.AppPreferences
 import com.google.firebase.messaging.FirebaseMessaging
 
 object NotificationHelper {
-    const val CHANNEL_ID = "bangla_today_news"
+    const val CHANNEL_ID = "bangla_janapad_news"
     private const val TAG = "NotificationHelper"
 
     fun createNotificationChannel(context: Context) {
@@ -85,7 +85,11 @@ object NotificationHelper {
         val notificationManager =
             context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val notificationId = (System.currentTimeMillis() % 100000).toInt()
-        notificationManager.notify(notificationId, notificationBuilder.build())
+        try {
+            notificationManager.notify(notificationId, notificationBuilder.build())
+        } catch (_: SecurityException) {
+            Log.w(TAG, "POST_NOTIFICATIONS permission not granted; skipped system tray notify")
+        }
     }
 
     fun syncFcmToken(context: Context, onResult: ((String?) -> Unit)? = null) {
